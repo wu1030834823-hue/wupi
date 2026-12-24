@@ -155,7 +155,7 @@ export default {
    const tableFieldsMatch = p.match(/^\/api\/tables\/([^/]+)\/fields$/);
    if (tableFieldsMatch && request.method==="GET") {
     const app=await appToken(env);
-    const d=await api(env,tablePath(app,{...env,FEISHU_BITABLE_TABLE_ID:tableFieldsMatch[1]},"/fields?page_size=100"));
+    const d=await api(env,"/open-apis/bitable/v1/apps/"+encodeURIComponent(app)+"/tables/"+encodeURIComponent(tableFieldsMatch[1])+"/fields?page_size=100");
     return json({ok:true,table_id:tableFieldsMatch[1],fields:d.data?.items||[]},200,headers);
    }
    const tableRecordsMatch = p.match(/^\/api\/tables\/([^/]+)\/records$/);
