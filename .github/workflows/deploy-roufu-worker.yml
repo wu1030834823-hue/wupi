@@ -1,0 +1,27 @@
+name: Deploy Roufu Worker
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "roufu-sync/src/**"
+      - "roufu-sync/wrangler.toml"
+      - ".github/workflows/deploy-roufu-worker.yml"
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Deploy Worker
+        working-directory: roufu-sync
+        run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
