@@ -1,0 +1,11 @@
+name = "roufu-live-library-sync"
+main = "src/worker.js"
+compatibility_date = "2026-12-24"
+workers_dev = true
+
+[vars]
+FEISHU_APP_ID = "cli_aba646c14ef99bda"
+FEISHU_WIKI_NODE_TOKEN = "SIg1wMzpXi3wnvk2kR4cHcJpnzb"
+FEISHU_BITABLE_TABLE_ID = "tbl6hyv57cArE8oc"
+ALLOWED_ORIGINS = "https://roufu-live-library.frolickingbirch128.chatgpt.site"
+ENABLE_WRITES = "false"
