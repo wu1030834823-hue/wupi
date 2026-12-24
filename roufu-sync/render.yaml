@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: roufu-live-library-sync
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: FEISHU_APP_ID
+        value: cli_aba646c14ef99bda
+      - key: FEISHU_APP_SECRET
+        sync: false
+      - key: FEISHU_WIKI_NODE_TOKEN
+        value: SIg1wMzpXi3wnvk2kR4cHcJpnzb
+      - key: FEISHU_BITABLE_TABLE_ID
+        value: tbl6hyv57cArE8oc
+      - key: FEISHU_BITABLE_APP_TOKEN
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: COOKIE_SECRET
+        generateValue: true
+      - key: ALLOWED_ORIGINS
+        value: https://roufu-live-library.frolickingbirch128.chatgpt.site
+      - key: ENABLE_WRITES
+        value: "false"
