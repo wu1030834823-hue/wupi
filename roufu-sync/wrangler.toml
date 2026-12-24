@@ -1,4 +1,4 @@
-name = "roufu-live-library-sync"
+name = "polished-silence-c648"
 main = "src/worker.js"
 compatibility_date = "2026-12-24"
 workers_dev = true
