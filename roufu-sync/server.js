@@ -103,11 +103,11 @@ app.post('/api/admin/login', requireAllowedOrigin, (req, res) => {
   setAdminCookie(res); res.json({ ok: true, expiresIn: 28800 });
 });
 app.post('/api/admin/logout', (_req, res) => { res.setHeader('Set-Cookie', `${COOKIE_NAME}=; HttpOnly; Secure; SameSite=None; Path=/; Max-Age=0`); res.json({ ok: true }); });
-app.get('/api/records', requireAllowedOrigin, async (_req, res, next) => {
+app.get('/api/records', requireAllowedOrigin, requireAdmin, async (_req, res, next) => {
   try { const { records } = await listRecords(); res.json({ ok: true, count: records.length, records: records.map(r => ({ record_id: r.record_id, fields: r.fields || {} })) }); }
   catch (e) { next(e); }
 });
-app.get('/api/fields', requireAllowedOrigin, async (_req, res, next) => {
+app.get('/api/fields', requireAllowedOrigin, requireAdmin, async (_req, res, next) => {
   try { const appToken = await getBitableAppToken(); const data = await feishu(tablePath(appToken, '/fields?page_size=100')); res.json({ ok: true, fields: data.data?.items || [] }); }
   catch (e) { next(e); }
 });
