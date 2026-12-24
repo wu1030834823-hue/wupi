@@ -20,7 +20,9 @@ const hmac = async (secret, value) => {
   const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(value));
   return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
 };
+let tenantTokenCache = { token: "", expiresAt: 0 };
 async function tenantToken(env) {
+  if (tenantTokenCache.token && Date.now() < tenantTokenCache.expiresAt - 60000) return tenantTokenCache.token;
   if (!env.FEISHU_APP_ID || !env.FEISHU_APP_SECRET) throw new Error("FEISHU_CREDENTIALS_NOT_CONFIGURED");
   const r = await fetch("https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal", {
     method:"POST", headers:{"Content-Type":"application/json"},
@@ -28,7 +30,8 @@ async function tenantToken(env) {
   });
   const d = await r.json();
   if (!r.ok || d.code !== 0 || !d.tenant_access_token) throw new Error("FEISHU_TOKEN_ERROR:"+(d.msg || d.code || r.status));
-  return d.tenant_access_token;
+  tenantTokenCache = { token: d.tenant_access_token, expiresAt: Date.now() + Number(d.expire || 7200) * 1000 };
+  return tenantTokenCache.token;
 }
 async function api(env, path, options={}) {
   const token = await tenantToken(env);
@@ -62,6 +65,33 @@ async function isAdmin(request, env) {
   const expected = await hmac(env.COOKIE_SECRET, exp);
   return mac === expected;
 }
+
+async function listTables(env) {
+  const app = await appToken(env);
+  const all = [];
+  let pageToken = "";
+  do {
+    const q = new URLSearchParams({ page_size: "100" });
+    if (pageToken) q.set("page_token", pageToken);
+    const d = await api(env, "/open-apis/bitable/v1/apps/" + encodeURIComponent(app) + "/tables?" + q.toString());
+    all.push(...(d.data?.items || []));
+    pageToken = d.data?.has_more ? (d.data?.page_token || "") : "";
+  } while (pageToken && all.length < 1000);
+  return all;
+}
+async function readTableRecords(env, tableId, limit = 5000) {
+  const app = await appToken(env), all = [];
+  let pageToken = "";
+  do {
+    const q = new URLSearchParams({ page_size: "500" });
+    if (pageToken) q.set("page_token", pageToken);
+    const d = await api(env, "/open-apis/bitable/v1/apps/" + encodeURIComponent(app) + "/tables/" + encodeURIComponent(tableId) + "/records?" + q.toString());
+    all.push(...(d.data?.items || []));
+    pageToken = d.data?.has_more ? (d.data?.page_token || "") : "";
+  } while (pageToken && all.length < limit);
+  return all.slice(0, limit);
+}
+
 async function readRecords(env) {
   const app = await appToken(env), all=[];
   let pageToken="";
@@ -97,6 +127,42 @@ export default {
     return json({ok:true},200,headers);
    }
    if (p.startsWith("/api/") && !(await isAdmin(request,env))) return json({error:"ADMIN_LOGIN_REQUIRED"},401,headers);
+
+   if (p==="/api/diagnostics" && request.method==="GET") {
+    const checks = { credentials: false, wikiNode: false, bitable: false, configuredTable: false };
+    try {
+      await tenantToken(env); checks.credentials = true;
+      const nodeResponse = await api(env, "/open-apis/wiki/v2/spaces/get_node?token="+encodeURIComponent(env.FEISHU_WIKI_NODE_TOKEN || ""));
+      const node = nodeResponse.data?.node;
+      checks.wikiNode = Boolean(node?.obj_token && node.obj_type === "bitable");
+      if (checks.wikiNode) {
+        const app = node.obj_token;
+        const tablesResponse = await api(env, "/open-apis/bitable/v1/apps/"+encodeURIComponent(app)+"/tables?page_size=100");
+        checks.bitable = Array.isArray(tablesResponse.data?.items);
+        const fieldsResponse = await api(env, tablePath(app, env, "/fields?page_size=100"));
+        checks.configuredTable = Array.isArray(fieldsResponse.data?.items);
+        return json({ ok: Object.values(checks).every(Boolean), checks, configuredTableId: env.FEISHU_BITABLE_TABLE_ID, fieldCount: fieldsResponse.data.items.length, tableCount: (tablesResponse.data?.items || []).length, writesEnabled: env.ENABLE_WRITES==="true" }, 200, headers);
+      }
+      return json({ ok: false, checks, writesEnabled: env.ENABLE_WRITES==="true" }, 200, headers);
+    } catch (e) {
+      return json({ ok: false, checks, error: e.message || "DIAGNOSTIC_FAILED", writesEnabled: env.ENABLE_WRITES==="true" }, 502, headers);
+    }
+   }
+   if (p==="/api/tables" && request.method==="GET") {
+    const tables = await listTables(env);
+    return json({ ok:true, count:tables.length, tables:tables.map(t=>({table_id:t.table_id,name:t.name,revision:t.revision})) },200,headers);
+   }
+   const tableFieldsMatch = p.match(/^\/api\/tables\/([^/]+)\/fields$/);
+   if (tableFieldsMatch && request.method==="GET") {
+    const app=await appToken(env);
+    const d=await api(env,tablePath(app,{...env,FEISHU_BITABLE_TABLE_ID:tableFieldsMatch[1]},"/fields?page_size=100"));
+    return json({ok:true,table_id:tableFieldsMatch[1],fields:d.data?.items||[]},200,headers);
+   }
+   const tableRecordsMatch = p.match(/^\/api\/tables\/([^/]+)\/records$/);
+   if (tableRecordsMatch && request.method==="GET") {
+    const records=await readTableRecords(env,tableRecordsMatch[1]);
+    return json({ok:true,table_id:tableRecordsMatch[1],count:records.length,records:records.map(r=>({record_id:r.record_id,fields:r.fields||{}}))},200,headers);
+   }
    if (p==="/api/fields" && request.method==="GET") {
     const app=await appToken(env), d=await api(env,tablePath(app,env,"/fields?page_size=100"));
     return json({ok:true,fields:d.data?.items||[]},200,headers);
